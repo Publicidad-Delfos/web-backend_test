@@ -51,8 +51,27 @@ const Mutation = {
         "Tasks"
       );
 
+      // Pre-change analysis:
+      // 1) Vulnerability: Unvalidated args.task.id used directly in MongoDB query (NoSQL injection).
+      // 2) Fix: Validate that id is a primitive string and matches a safe whitelist pattern before querying.
+      // 3) File modified: this resolver only (practicas/2021/practicaIV/resolvers/Muation.ts).
+      //
+      // Security remediation: validate args.task.id to prevent NoSQL injection.
       console.log(`id: ${args.task.id}`);
-      const found = await tasksCollection.findOne({ id: args.task.id });
+      const rawId = args.task.id;
+      // Reject non-string inputs (objects, arrays, operators)
+      if (typeof rawId !== "string") {
+        console.warn(`Rejected invalid task id type: ${typeof rawId}`);
+        throw new GQLError("Invalid task id");
+      }
+      const id = rawId.trim();
+      // Whitelist pattern: allow only alphanumeric characters and hyphens.
+      const idPattern = /^[A-Za-z0-9-]+$/;
+      if (!idPattern.test(id)) {
+        console.warn(`Rejected invalid task id format: ${id}`);
+        throw new GQLError("Invalid task id format");
+      }
+      const found = await tasksCollection.findOne({ id: id });
       if (found) throw new GQLError("task with id already in DB");
 
       const { name, description, id, status, year, day, month, assignee } = args.task;
@@ -267,3 +286,4 @@ const Mutation = {
 };
 
 export {Mutation }
+
